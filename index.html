@@ -1,0 +1,626 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Cumple CIP — Generador de Tarjetas 1:1</title>
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <!-- Guardia de origen file:// -->
+  <div id="file-origin-overlay" class="file-origin-overlay" hidden role="alert" data-testid="file-origin-overlay">
+    <div class="file-origin-card">
+      <h1>Ejecución local requerida</h1>
+      <p>
+        Abriste <strong>index.html</strong> directamente con <code>file://</code>. Por seguridad del navegador,
+        los módulos JavaScript, el acceso a carpetas (<code>showDirectoryPicker</code>) y las fuentes locales
+        permanecen bloqueados en ese modo.
+      </p>
+      <p class="file-origin-instruction">
+        Para usarlo en tu PC sin internet, cierra esta pestaña y haz doble clic en <strong>Local/Iniciar Cumple CIP.bat</strong> (o sube el contenido de la carpeta <strong>Subir</strong> a tu hosting con HTTPS).
+      </p>
+    </div>
+  </div>
+  <script>
+    if (window.location && window.location.protocol === 'file:') {
+      var overlay = document.getElementById('file-origin-overlay');
+      if (overlay) {
+        overlay.hidden = false;
+      }
+    }
+  </script>
+
+  <div class="app-shell">
+    <!-- Barra superior -->
+    <header class="topbar">
+      <div class="topbar-brand">
+        <span class="brand-badge" aria-hidden="true">CIP</span>
+        <div>
+          <h1 class="app-title">Cumple CIP</h1>
+          <p class="app-subtitle">Generador local de tarjetas de cumpleaños 1:1</p>
+        </div>
+      </div>
+
+      <div class="topbar-actions">
+        <button
+          type="button"
+          id="btn-export-config"
+          class="btn btn-secondary"
+          data-testid="btn-export-config"
+        >
+          Exportar Config (.json)
+        </button>
+
+        <button
+          type="button"
+          id="btn-import-config"
+          class="btn btn-secondary"
+          data-testid="btn-import-config"
+        >
+          Importar Config (.json)
+        </button>
+        <input
+          type="file"
+          id="input-import-config"
+          accept=".json,application/json"
+          hidden
+          data-testid="input-import-config"
+        >
+
+        <button
+          type="button"
+          id="btn-generate"
+          class="btn btn-primary"
+          disabled
+          data-testid="btn-generate"
+        >
+          Generar
+        </button>
+      </div>
+    </header>
+
+    <div id="global-notice" class="global-notice" hidden role="status" data-testid="global-notice"></div>
+
+    <!-- Contenido principal -->
+    <div class="workspace">
+      <!-- Barra lateral izquierda -->
+      <aside class="sidebar" aria-label="Panel de configuración">
+        <!-- Sección 1: Archivos y Validación (R1) -->
+        <section class="panel" data-testid="panel-files">
+          <h2 class="panel-title">1. Archivos y Validación</h2>
+
+          <div class="control-stack">
+            <div class="action-block">
+              <button
+                type="button"
+                id="btn-load-template"
+                class="btn btn-outline full-width"
+                data-testid="btn-load-template"
+              >
+                Cargar Plantilla PNG (1:1)
+              </button>
+              <input
+                type="file"
+                id="input-template-png"
+                accept=".png,image/png"
+                hidden
+                data-testid="input-template-png"
+              >
+              <div id="template-status" class="status-text" data-testid="template-status">
+                Sin plantilla PNG cargada.
+              </div>
+              <div
+                id="template-alpha-warning"
+                class="banner banner-warning"
+                hidden
+                role="alert"
+                data-testid="template-alpha-warning"
+              ></div>
+            </div>
+
+            <div class="action-block">
+              <button
+                type="button"
+                id="btn-pick-folder"
+                class="btn btn-outline full-width"
+                data-testid="btn-pick-folder"
+              >
+                Seleccionar Carpeta de Fotos
+              </button>
+              <div id="folder-status" class="status-text" data-testid="folder-status">
+                Ninguna carpeta seleccionada.
+              </div>
+            </div>
+
+            <div class="button-row-2">
+              <button
+                type="button"
+                id="btn-download-excel"
+                class="btn btn-outline"
+                data-testid="btn-download-excel"
+              >
+                Descargar Plantilla Excel
+              </button>
+              <button
+                type="button"
+                id="btn-upload-excel"
+                class="btn btn-outline"
+                data-testid="btn-upload-excel"
+              >
+                Subir Excel (.xlsx)
+              </button>
+              <input
+                type="file"
+                id="input-excel-file"
+                accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                hidden
+                data-testid="input-excel-file"
+              >
+            </div>
+            <div id="excel-status" class="status-text" data-testid="excel-status">
+              Ningún archivo Excel cargado.
+            </div>
+
+            <div
+              id="validation-panel"
+              class="validation-panel validation-pending"
+              role="region"
+              aria-live="polite"
+              data-testid="validation-panel"
+            >
+              <div class="validation-summary">Pendiente de archivos</div>
+              <p class="validation-detail">
+                Carga la plantilla PNG 1:1, selecciona la carpeta con fotos y sube el archivo Excel para validar el emparejamiento.
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- Sección 2: Cuadro de Foto / Hueco (R2) -->
+        <section class="panel" data-testid="panel-hole">
+          <div class="panel-header-inline">
+            <h2 class="panel-title">2. Cuadro de Foto / Hueco</h2>
+            <label class="checkbox-inline" for="toggle-adjust-hole">
+              <input
+                type="checkbox"
+                id="toggle-adjust-hole"
+                data-testid="toggle-adjust-hole"
+              >
+              <span>Ajustar Hueco</span>
+            </label>
+          </div>
+
+          <div class="control-stack">
+            <div class="field-group">
+              <label for="hole-shape">Forma del hueco</label>
+              <select id="hole-shape" data-testid="hole-shape">
+                <option value="rect">Rectángulo</option>
+                <option value="rounded">Bordes redondeados</option>
+                <option value="circle">Círculo</option>
+              </select>
+            </div>
+
+            <div class="grid-2">
+              <div class="field-group">
+                <label for="hole-x">X (px)</label>
+                <input type="number" id="hole-x" min="0" step="1" data-testid="hole-x">
+              </div>
+              <div class="field-group">
+                <label for="hole-y">Y (px)</label>
+                <input type="number" id="hole-y" min="0" step="1" data-testid="hole-y">
+              </div>
+              <div class="field-group">
+                <label for="hole-width">Ancho (px)</label>
+                <input type="number" id="hole-width" min="10" step="1" data-testid="hole-width">
+              </div>
+              <div class="field-group">
+                <label for="hole-height">Alto (px)</label>
+                <input type="number" id="hole-height" min="10" step="1" data-testid="hole-height">
+              </div>
+            </div>
+
+            <div class="field-group" id="hole-radius-group">
+              <label for="hole-radius">Radio de borde (% de lado menor)</label>
+              <div class="range-row">
+                <input
+                  type="range"
+                  id="hole-radius-range"
+                  min="0"
+                  max="50"
+                  step="1"
+                  data-testid="hole-radius-range"
+                >
+                <input
+                  type="number"
+                  id="hole-radius"
+                  min="0"
+                  max="50"
+                  step="1"
+                  class="compact-number"
+                  data-testid="hole-radius"
+                >
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Sección 3: Encuadre de Foto Activa (R2) -->
+        <section class="panel" data-testid="panel-photo-adj">
+          <h2 class="panel-title">3. Encuadre de Foto Activa</h2>
+
+          <div class="control-stack">
+            <div id="active-photo-name" class="status-text" data-testid="active-photo-name">
+              Sin foto activa seleccionada.
+            </div>
+
+            <div class="field-group">
+              <div class="label-row">
+                <label for="photo-zoom">Zoom</label>
+                <span id="photo-zoom-value" class="mono-badge" data-testid="photo-zoom-value">1.00x</span>
+              </div>
+              <input
+                type="range"
+                id="photo-zoom"
+                min="0.25"
+                max="5"
+                step="0.05"
+                value="1"
+                data-testid="photo-zoom"
+              >
+            </div>
+
+            <div class="field-group">
+              <label for="photo-bg-color">Fondo detrás de esta foto (si no cubre el marco)</label>
+              <div class="color-row color-row-wrap">
+                <input
+                  type="color"
+                  id="photo-bg-color"
+                  value="#FFFFFF"
+                  data-testid="photo-bg-color"
+                >
+                <span id="photo-bg-color-hex" class="mono-badge" data-testid="photo-bg-color-hex">#FFFFFF</span>
+                <button
+                  type="button"
+                  id="btn-photo-eyedropper"
+                  class="btn btn-outline btn-sm"
+                  title="Tomar color de fondo directamente de la foto"
+                  data-testid="btn-photo-eyedropper"
+                >
+                  💧 Gotero
+                </button>
+                <button
+                  type="button"
+                  id="btn-photo-bg-white"
+                  class="btn btn-outline btn-sm"
+                  title="Restablecer fondo de esta foto a blanco"
+                  data-testid="btn-photo-bg-white"
+                >
+                  Blanco
+                </button>
+              </div>
+              <div
+                id="eyedropper-hint"
+                class="status-text is-info"
+                hidden
+                data-testid="eyedropper-hint"
+              >
+                Haz clic sobre el fondo de la foto en la vista previa para copiar su color.
+              </div>
+            </div>
+
+            <button
+              type="button"
+              id="btn-reset-photo-adj"
+              class="btn btn-outline full-width"
+              data-testid="btn-reset-photo-adj"
+            >
+              Restablecer encuadre y fondo
+            </button>
+          </div>
+        </section>
+
+        <!-- Sección 4: Textos, Tipografías y Fecha (R3) -->
+        <section class="panel" data-testid="panel-texts">
+          <h2 class="panel-title">4. Textos, Tipografías y Fecha</h2>
+
+          <div class="control-stack">
+            <!-- Fecha única del lote -->
+            <div class="subcard">
+              <div class="subcard-title">Fecha única del lote</div>
+              <div class="grid-2">
+                <div class="field-group">
+                  <label for="fecha-date-picker">Calendario</label>
+                  <input type="date" id="fecha-date-picker" data-testid="fecha-date-picker">
+                </div>
+                <div class="field-group">
+                  <label for="fecha-text-input">Texto (MAYÚSCULAS)</label>
+                  <input
+                    type="text"
+                    id="fecha-text-input"
+                    placeholder="10 DE DICIEMBRE"
+                    data-testid="fecha-text-input"
+                  >
+                </div>
+              </div>
+            </div>
+
+            <div class="subcard">
+              <div class="subcard-title">Mayúsculas / Minúsculas por etiqueta</div>
+              <div class="control-stack">
+                <div class="field-group">
+                  <label for="nombre-case-select">Formato de Nombre</label>
+                  <select id="nombre-case-select" data-testid="nombre-case-select">
+                    <option value="title">Primera Mayúscula (Ej. Ing. Joe Garay)</option>
+                    <option value="upper">TODO EN MAYÚSCULAS (Ej. ING. JOE GARAY)</option>
+                    <option value="lower">todo en minúsculas (Ej. ing. joe garay)</option>
+                    <option value="raw">Tal cual viene en el Excel</option>
+                  </select>
+                </div>
+                <div class="field-group" id="especialidad-case-group">
+                  <label for="especialidad-case-select">Formato de Especialidad</label>
+                  <select id="especialidad-case-select" data-testid="especialidad-case-select">
+                    <option value="upper">TODO EN MAYÚSCULAS (Ej. INGENIERÍA CIVIL)</option>
+                    <option value="title">Primera Mayúscula (Ej. Ingeniería Civil)</option>
+                    <option value="lower">todo en minúsculas (Ej. ingeniería civil)</option>
+                    <option value="raw">Tal cual viene en el Excel</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="subcard toggle-highlight">
+              <label class="checkbox-row" for="toggle-show-especialidad">
+                <input
+                  type="checkbox"
+                  id="toggle-show-especialidad"
+                  checked
+                  data-testid="toggle-show-especialidad"
+                >
+                <span>Mostrar Especialidad en todas las tarjetas</span>
+              </label>
+              <div
+                id="especialidad-hidden-hint"
+                class="status-text is-warning"
+                hidden
+                data-testid="especialidad-hidden-hint"
+              >
+                Especialidad oculta globalmente (no aparecerá en vista previa ni en los .jpg; la configuración guardada se conserva).
+              </div>
+            </div>
+
+            <!-- Pestañas de texto activo -->
+            <div class="tab-group" role="tablist" aria-label="Capa de texto activa">
+              <button
+                type="button"
+                class="tab-btn active"
+                role="tab"
+                aria-selected="true"
+                data-text-tab="nombre"
+                data-testid="tab-text-nombre"
+              >
+                Nombre
+              </button>
+              <button
+                type="button"
+                class="tab-btn"
+                role="tab"
+                aria-selected="false"
+                data-text-tab="especialidad"
+                data-testid="tab-text-especialidad"
+              >
+                Especialidad
+              </button>
+              <button
+                type="button"
+                class="tab-btn"
+                role="tab"
+                aria-selected="false"
+                data-text-tab="fecha"
+                data-testid="tab-text-fecha"
+              >
+                Fecha
+              </button>
+            </div>
+
+            <!-- Posición X/Y -->
+            <div class="grid-2">
+              <div class="field-group">
+                <label for="text-x">Centro X (px)</label>
+                <input type="number" id="text-x" min="0" step="1" data-testid="text-x">
+              </div>
+              <div class="field-group">
+                <label for="text-y">Centro Y (px)</label>
+                <input type="number" id="text-y" min="0" step="1" data-testid="text-y">
+              </div>
+            </div>
+
+            <!-- Tipografía -->
+            <div class="field-group">
+              <label for="text-font-input">Fuente (entrada manual o lista)</label>
+              <input
+                type="text"
+                id="text-font-input"
+                placeholder="Ej. Segoe UI, Georgia, Arial"
+                data-testid="text-font-input"
+              >
+            </div>
+
+            <div class="field-group">
+              <div class="label-row">
+                <label for="font-search-input">Buscar en fuentes</label>
+                <button
+                  type="button"
+                  id="btn-detect-fonts"
+                  class="btn-link"
+                  data-testid="btn-detect-fonts"
+                >
+                  Detectar fuentes de Windows
+                </button>
+              </div>
+              <input
+                type="search"
+                id="font-search-input"
+                placeholder="Filtrar fuentes..."
+                data-testid="font-search-input"
+              >
+              <select
+                id="font-select-list"
+                size="5"
+                aria-label="Lista de fuentes disponibles"
+                data-testid="font-select-list"
+              ></select>
+              <div id="font-status" class="status-text" data-testid="font-status">
+                Mostrando fuentes estándar de Windows.
+              </div>
+            </div>
+
+            <!-- Tamaño, color, negrita/cursiva -->
+            <div class="grid-2">
+              <div class="field-group">
+                <label for="text-font-size">Tamaño base (px)</label>
+                <input
+                  type="number"
+                  id="text-font-size"
+                  min="8"
+                  max="400"
+                  step="1"
+                  data-testid="text-font-size"
+                >
+              </div>
+              <div class="field-group">
+                <label for="text-color">Color</label>
+                <div class="color-row">
+                  <input type="color" id="text-color" data-testid="text-color">
+                  <span id="text-color-hex" class="mono-badge">#1A365D</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="button-row-2">
+              <label class="toggle-chip" for="text-bold">
+                <input type="checkbox" id="text-bold" data-testid="text-bold">
+                <span><strong>N</strong> Negrita</span>
+              </label>
+              <label class="toggle-chip" for="text-italic">
+                <input type="checkbox" id="text-italic" data-testid="text-italic">
+                <span><em>I</em> Cursiva</span>
+              </label>
+            </div>
+
+            <div class="grid-2">
+              <div class="field-group">
+                <label for="text-max-width">Ancho máximo (px)</label>
+                <input
+                  type="number"
+                  id="text-max-width"
+                  min="40"
+                  step="1"
+                  data-testid="text-max-width"
+                >
+              </div>
+              <div class="field-group" id="text-max-lines-group">
+                <label for="text-max-lines">Líneas máximas</label>
+                <select id="text-max-lines" data-testid="text-max-lines">
+                  <option value="1">1 línea (autoajustar)</option>
+                  <option value="2">2 líneas (autoajustar)</option>
+                </select>
+              </div>
+            </div>
+          </div>
+        </section>
+      </aside>
+
+      <!-- Escenario derecho: vista previa interactiva 1:1 -->
+      <main class="stage" aria-label="Vista previa de tarjeta 1:1">
+        <div class="stage-toolbar">
+          <div class="mode-pills" role="group" aria-label="Modo de interacción en vista previa">
+            <button
+              type="button"
+              class="mode-pill active"
+              data-mode="photo"
+              data-testid="mode-photo"
+            >
+              Mover/Zoom Foto
+            </button>
+            <button
+              type="button"
+              class="mode-pill"
+              data-mode="text"
+              data-testid="mode-text"
+            >
+              Ubicar Texto Activo (clic)
+            </button>
+            <button
+              type="button"
+              class="mode-pill"
+              data-mode="hole"
+              data-testid="mode-hole"
+            >
+              Mover/Redimensionar Hueco
+            </button>
+          </div>
+
+          <label class="checkbox-inline" for="toggle-guides">
+            <input
+              type="checkbox"
+              id="toggle-guides"
+              checked
+              data-testid="toggle-guides"
+            >
+            <span>Mostrar guías</span>
+          </label>
+        </div>
+
+        <div class="canvas-stage-wrapper">
+          <div class="canvas-frame">
+            <canvas
+              id="preview-canvas"
+              width="1080"
+              height="1080"
+              data-testid="preview-canvas"
+            ></canvas>
+          </div>
+        </div>
+
+        <footer class="stage-footer">
+          <div class="nav-controls">
+            <button
+              type="button"
+              id="btn-prev-photo"
+              class="btn btn-outline"
+              disabled
+              data-testid="btn-prev-photo"
+            >
+              ◀ Anterior
+            </button>
+            <span id="photo-counter" class="photo-counter" data-testid="photo-counter">
+              Foto 0 de 0
+            </span>
+            <button
+              type="button"
+              id="btn-next-photo"
+              class="btn btn-outline"
+              disabled
+              data-testid="btn-next-photo"
+            >
+              Siguiente ▶
+            </button>
+          </div>
+
+          <div
+            id="generate-status"
+            class="generate-status"
+            role="status"
+            aria-live="polite"
+            data-testid="generate-status"
+          >
+            Listo para configurar.
+          </div>
+        </footer>
+      </main>
+    </div>
+  </div>
+
+  <script type="module" src="./src/ui/app.js"></script>
+</body>
+</html>
