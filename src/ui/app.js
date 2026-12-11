@@ -705,10 +705,7 @@ function initApp() {
       title.textContent = `Emparejamiento válido: ${state.pairing.pairs.length} tarjetas listas`;
       const detail = document.createElement('p');
       detail.className = 'validation-detail';
-      detail.textContent =
-        state.pairing.mode === 'number'
-          ? 'Modo por N° FOTO (número final del archivo).'
-          : 'Modo por orden (1.ª foto con 1.ª fila del Excel).';
+      detail.textContent = 'Emparejado exactamente por número de DNI.';
       panel.append(title, detail);
 
       if (!hasTemplate) {
@@ -929,7 +926,7 @@ function initApp() {
   dom.btnDownloadExcel.addEventListener('click', async () => {
     try {
       const bytes = await buildTemplateXlsx({
-        headers: ['N° FOTO', 'NOMBRE', 'ESPECIALIDAD'],
+        headers: ['DNI', 'NOMBRE', 'ESPECIALIDAD'],
         rows: [],
         sheetName: 'Cumpleanos'
       });

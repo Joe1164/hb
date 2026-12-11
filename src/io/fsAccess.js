@@ -4,7 +4,7 @@
  */
 
 import { createDefaultAdjustment, normalizePhotoKey } from '../state/schema.js';
-import { extractTrailingPhotoNumber } from '../domain/pairing.js';
+import { extractPhotoDni } from '../domain/pairing.js';
 import {
   formatNombre,
   formatEspecialidad,
@@ -106,7 +106,7 @@ export async function pickPhotoDirectory() {
       key: normalizePhotoKey(fileName),
       name: fileName,
       file,
-      trailingNumber: extractTrailingPhotoNumber(fileName)
+      dniInfo: extractPhotoDni(fileName)
     });
   }
 

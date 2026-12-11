@@ -1,21 +1,49 @@
 /**
- * Lógica pura de normalización de filas Excel y emparejamiento estricto con fotos.
+ * Lógica pura de normalización de filas Excel y emparejamiento estricto por DNI con las fotos.
  */
 
 /**
- * Extrae el número final del nombre base de un archivo (antes de su extensión).
- * Ej.: "1.jpg" -> 1, "Foto-01.jpg" -> 1, "Cumpleaños 2-12.png" -> 12, "sin_num.jpg" -> null.
- * @param {string} filename
- * @returns {number|null}
+ * Normaliza una cadena numérica de DNI en su forma limpia (conservando ceros a la izquierda)
+ * y su clave numérica canónica (sin ceros a la izquierda, para tolerar cuando Excel recorta un 0 inicial).
+ * @param {unknown} rawValue
+ * @returns {{ rawDni: string, dniKey: string } | null}
  */
-export function extractTrailingPhotoNumber(filename) {
+export function parseDniIdentifier(rawValue) {
+  if (rawValue === null || rawValue === undefined) return null;
+  const trimmed = String(rawValue).trim();
+  if (!trimmed) return null;
+
+  if (!/^\d+$/.test(trimmed)) {
+    return null;
+  }
+
+  const strippedZeros = trimmed.replace(/^0+/, '');
+  if (!strippedZeros) {
+    // Rechazar "0", "00000000", etc.
+    return null;
+  }
+
+  return {
+    rawDni: trimmed,
+    dniKey: strippedZeros
+  };
+}
+
+/**
+ * Extrae el DNI a partir del nombre del archivo de foto (el nombre sin extensión debe ser el número de DNI).
+ * Ej.: "45678912.jpg" -> { rawDni: "45678912", dniKey: "45678912" },
+ *      "07654321.png" -> { rawDni: "07654321", dniKey: "7654321" },
+ *      "Foto-01.jpg"  -> null.
+ * @param {string} filename
+ * @returns {{ rawDni: string, dniKey: string } | null}
+ */
+export function extractPhotoDni(filename) {
   if (typeof filename !== 'string') return null;
-  const stem = filename.trim().replace(/\.[^.]+$/, '').trimEnd();
+  const trimmed = filename.trim();
+  const dotIdx = trimmed.lastIndexOf('.');
+  const stem = (dotIdx > 0 ? trimmed.slice(0, dotIdx) : trimmed).trim();
   if (!stem) return null;
-  const match = /(\d+)$/.exec(stem);
-  if (!match) return null;
-  const parsed = parseInt(match[1], 10);
-  return Number.isSafeInteger(parsed) ? parsed : null;
+  return parseDniIdentifier(stem);
 }
 
 function normalizeHeaderLabel(value) {
@@ -29,19 +57,24 @@ function normalizeHeaderLabel(value) {
     .toUpperCase();
 }
 
-const PHOTO_NUMBER_HEADER_VARIANTS = new Set([
-  'N FOTO',
-  'NO FOTO',
-  'NRO FOTO',
-  'NUMERO FOTO',
-  'NFOTO'
+const DNI_HEADER_VARIANTS = new Set([
+  'DNI',
+  'N DNI',
+  'NO DNI',
+  'NRO DNI',
+  'NUMERO DNI',
+  'NUM DNI',
+  'NDNI',
+  'DOCUMENTO',
+  'N DOCUMENTO',
+  'NRO DOCUMENTO'
 ]);
 
 /**
- * Valida y normaliza una matriz de cadenas proveniente de parseXlsx().
+ * Valida y normaliza una matriz de cadenas proveniente de parseXlsx() exigiendo DNI, NOMBRE y (opcional) ESPECIALIDAD.
  * @param {string[][]} matrix
  * @param {{ requireEspecialidad?: boolean }} [options]
- * @returns {{ ok: true, rows: Array<{ rowIndex: number, photoNumber: number|null, rawPhotoNumber: string, nombre: string, especialidad: string }> } | { ok: false, error: string }}
+ * @returns {{ ok: true, rows: Array<{ rowIndex: number, dni: string, dniKey: string, nombre: string, especialidad: string }> } | { ok: false, error: string }}
  */
 export function normalizeExcelMatrix(matrix, options = {}) {
   const { requireEspecialidad = true } = options || {};
@@ -51,15 +84,15 @@ export function normalizeExcelMatrix(matrix, options = {}) {
   }
 
   const headerRow = Array.isArray(matrix[0]) ? matrix[0] : [];
-  let photoColIdx = -1;
+  let dniColIdx = -1;
   let nombreColIdx = -1;
   let especialidadColIdx = -1;
 
   for (let c = 0; c < headerRow.length; c++) {
     const normalized = normalizeHeaderLabel(headerRow[c]);
     if (!normalized) continue;
-    if (photoColIdx === -1 && PHOTO_NUMBER_HEADER_VARIANTS.has(normalized)) {
-      photoColIdx = c;
+    if (dniColIdx === -1 && DNI_HEADER_VARIANTS.has(normalized)) {
+      dniColIdx = c;
     } else if (nombreColIdx === -1 && normalized === 'NOMBRE') {
       nombreColIdx = c;
     } else if (especialidadColIdx === -1 && normalized === 'ESPECIALIDAD') {
@@ -68,14 +101,14 @@ export function normalizeExcelMatrix(matrix, options = {}) {
   }
 
   const missingHeaders = [];
-  if (photoColIdx === -1) missingHeaders.push('N° FOTO');
+  if (dniColIdx === -1) missingHeaders.push('DNI');
   if (nombreColIdx === -1) missingHeaders.push('NOMBRE');
   if (requireEspecialidad && especialidadColIdx === -1) missingHeaders.push('ESPECIALIDAD');
 
   if (missingHeaders.length > 0) {
     const requiredText = requireEspecialidad
-      ? 'Se requieren N° FOTO, NOMBRE y ESPECIALIDAD.'
-      : 'Se requieren N° FOTO y NOMBRE.';
+      ? 'Se requieren las columnas DNI, NOMBRE y ESPECIALIDAD.'
+      : 'Se requieren las columnas DNI y NOMBRE.';
     return {
       ok: false,
       error: `Faltan columnas obligatorias en el Excel: ${missingHeaders.join(', ')}. ${requiredText}`
@@ -87,31 +120,28 @@ export function normalizeExcelMatrix(matrix, options = {}) {
     const rawRow = Array.isArray(matrix[i]) ? matrix[i] : [];
     const excelRowIndex = i + 1; // 1-based Excel row index (fila 1 = encabezados)
 
-    const rawPhotoNumber = String(rawRow[photoColIdx] ?? '').trim();
+    const rawDniCell = String(rawRow[dniColIdx] ?? '').trim();
     const nombre = String(rawRow[nombreColIdx] ?? '').trim();
     const especialidad = especialidadColIdx !== -1 ? String(rawRow[especialidadColIdx] ?? '').trim() : '';
 
     // Saltar filas completamente vacías preservando excelRowIndex para las siguientes
-    if (rawPhotoNumber === '' && nombre === '' && especialidad === '') {
+    if (rawDniCell === '' && nombre === '' && especialidad === '') {
       continue;
     }
 
-    let photoNumber = null;
-    if (rawPhotoNumber !== '') {
-      if (!/^\d+$/.test(rawPhotoNumber)) {
-        return {
-          ok: false,
-          error: `Fila ${excelRowIndex}: "N° FOTO" debe ser un número entero positivo (valor encontrado: "${rawPhotoNumber}").`
-        };
-      }
-      const parsed = parseInt(rawPhotoNumber, 10);
-      if (!Number.isSafeInteger(parsed) || parsed < 1) {
-        return {
-          ok: false,
-          error: `Fila ${excelRowIndex}: "N° FOTO" debe ser mayor o igual a 1 (valor encontrado: "${rawPhotoNumber}").`
-        };
-      }
-      photoNumber = parsed;
+    if (rawDniCell === '') {
+      return {
+        ok: false,
+        error: `Fila ${excelRowIndex}: la columna "DNI" no puede estar vacía.`
+      };
+    }
+
+    const parsedDni = parseDniIdentifier(rawDniCell);
+    if (!parsedDni) {
+      return {
+        ok: false,
+        error: `Fila ${excelRowIndex}: "DNI" debe contener únicamente el número de DNI válido (valor encontrado: "${rawDniCell}").`
+      };
     }
 
     if (nombre === '') {
@@ -123,8 +153,8 @@ export function normalizeExcelMatrix(matrix, options = {}) {
 
     rows.push({
       rowIndex: excelRowIndex,
-      photoNumber,
-      rawPhotoNumber,
+      dni: parsedDni.rawDni,
+      dniKey: parsedDni.dniKey,
       nombre,
       especialidad
     });
@@ -134,10 +164,11 @@ export function normalizeExcelMatrix(matrix, options = {}) {
 }
 
 /**
- * Empareja fotos con filas normalizadas del Excel en modo 'number' u 'order'.
- * @param {Array<{ key?: string, name: string, file?: File, trailingNumber?: number|null }>} photos
- * @param {Array<{ rowIndex: number, photoNumber: number|null, rawPhotoNumber: string, nombre: string, especialidad: string }>} rows
- * @returns {{ isValid: boolean, mode: 'number'|'order'|'mixed'|'empty', pairs: Array<{ index: number, correlative: string, photo: any, row: any }>, errors: string[] }}
+ * Empareja estrictamente 1 a 1 cada fila del Excel con la foto cuyo nombre de archivo es ese DNI,
+ * manteniendo el orden de filas del Excel.
+ * @param {Array<{ key?: string, name: string, file?: File, dniInfo?: { rawDni: string, dniKey: string } | null }>} photos
+ * @param {Array<{ rowIndex: number, dni: string, dniKey: string, nombre: string, especialidad: string }>} rows
+ * @returns {{ isValid: boolean, mode: 'dni'|'empty', pairs: Array<{ index: number, correlative: string, dni: string, photo: any, row: any }>, errors: string[] }}
  */
 export function pairPhotosAndRows(photos, rows) {
   const safePhotos = Array.isArray(photos) ? photos : [];
@@ -145,11 +176,11 @@ export function pairPhotosAndRows(photos, rows) {
 
   const sortedPhotos = [...safePhotos]
     .map((photo) => {
-      const trailingNumber =
-        photo && (typeof photo.trailingNumber === 'number' || photo.trailingNumber === null)
-          ? photo.trailingNumber
-          : extractTrailingPhotoNumber(photo?.name ?? '');
-      return { ...photo, trailingNumber };
+      const dniInfo =
+        photo && photo.dniInfo !== undefined
+          ? photo.dniInfo
+          : extractPhotoDni(photo?.name ?? '');
+      return { ...photo, dniInfo };
     })
     .sort((a, b) =>
       String(a.name ?? '').localeCompare(String(b.name ?? ''), 'es', {
@@ -163,7 +194,7 @@ export function pairPhotosAndRows(photos, rows) {
       isValid: false,
       mode: 'empty',
       pairs: [],
-      errors: ['Selecciona una carpeta con fotos y carga un archivo Excel con datos.']
+      errors: ['Selecciona una carpeta con fotos (nombradas con DNI) y carga el archivo Excel.']
     };
   }
 
@@ -185,130 +216,80 @@ export function pairPhotosAndRows(photos, rows) {
     };
   }
 
-  const numberedRowsCount = safeRows.filter((r) => r.photoNumber !== null).length;
-
-  if (numberedRowsCount > 0 && numberedRowsCount < safeRows.length) {
-    return {
-      isValid: false,
-      mode: 'mixed',
-      pairs: [],
-      errors: [
-        'La columna "N° FOTO" tiene filas con número y filas vacías. Completa todos los números o deja toda la columna vacía para emparejar por orden.'
-      ]
-    };
-  }
-
-  if (numberedRowsCount === safeRows.length) {
-    const errors = [];
-
-    // Detectar duplicados en Excel
-    const rowsByNumber = new Map();
-    for (const row of safeRows) {
-      if (!rowsByNumber.has(row.photoNumber)) {
-        rowsByNumber.set(row.photoNumber, []);
-      }
-      rowsByNumber.get(row.photoNumber).push(row);
-    }
-    for (const [num, group] of rowsByNumber.entries()) {
-      if (group.length > 1) {
-        errors.push(
-          `Número duplicado en Excel (N° FOTO ${num}) en las filas ${group.map((r) => r.rowIndex).join(', ')}.`
-        );
-      }
-    }
-
-    // Detectar fotos sin número y números duplicados en fotos
-    const photosByNumber = new Map();
-    for (const photo of sortedPhotos) {
-      if (photo.trailingNumber === null) {
-        errors.push(
-          `La foto "${photo.name}" no termina en número y no puede emparejarse con "N° FOTO".`
-        );
-        continue;
-      }
-      if (!photosByNumber.has(photo.trailingNumber)) {
-        photosByNumber.set(photo.trailingNumber, []);
-      }
-      photosByNumber.get(photo.trailingNumber).push(photo);
-    }
-
-    for (const [num, group] of photosByNumber.entries()) {
-      if (group.length > 1) {
-        errors.push(
-          `Varias fotos terminan con el número ${num}: ${group.map((p) => `"${p.name}"`).join(', ')}.`
-        );
-      }
-    }
-
-    const sortedRows = [...safeRows].sort((a, b) => a.photoNumber - b.photoNumber || a.rowIndex - b.rowIndex);
-    const maxNum = sortedRows.reduce((max, r) => Math.max(max, r.photoNumber), sortedRows.length);
-    const padWidth = Math.max(2, String(maxNum).length);
-
-    const pairs = [];
-    const matchedPhotoNumbers = new Set();
-
-    for (const row of sortedRows) {
-      const matchingPhotos = photosByNumber.get(row.photoNumber) || [];
-      if (matchingPhotos.length === 0) {
-        errors.push(
-          `Falta foto con número ${row.photoNumber} para la fila ${row.rowIndex} (${row.nombre}).`
-        );
-      } else if (matchingPhotos.length === 1 && rowsByNumber.get(row.photoNumber).length === 1) {
-        matchedPhotoNumbers.add(row.photoNumber);
-        pairs.push({
-          index: pairs.length,
-          correlative: String(row.photoNumber).padStart(padWidth, '0'),
-          photo: matchingPhotos[0],
-          row
-        });
-      } else {
-        // Igual marcar el número como referenciado para no reportarlo además como "foto sobrante"
-        matchedPhotoNumbers.add(row.photoNumber);
-      }
-    }
-
-    for (const photo of sortedPhotos) {
-      if (photo.trailingNumber !== null && !rowsByNumber.has(photo.trailingNumber)) {
-        errors.push(
-          `Sobra la foto "${photo.name}" (número ${photo.trailingNumber}): no existe ninguna fila con ese N° FOTO en el Excel.`
-        );
-      }
-    }
-
-    const isValid =
-      errors.length === 0 &&
-      pairs.length === sortedPhotos.length &&
-      pairs.length === safeRows.length &&
-      pairs.length > 0;
-
-    return { isValid, mode: 'number', pairs, errors };
-  }
-
-  // Modo 'order' (N° FOTO vacío en todas las filas)
   const errors = [];
-  const padWidth = Math.max(2, String(Math.max(safeRows.length, sortedPhotos.length)).length);
-  const pairCount = Math.min(sortedPhotos.length, safeRows.length);
-  const pairs = [];
 
-  for (let i = 0; i < pairCount; i++) {
-    pairs.push({
-      index: i,
-      correlative: String(i + 1).padStart(padWidth, '0'),
-      photo: sortedPhotos[i],
-      row: safeRows[i]
-    });
+  // 1. Detectar DNIs duplicados en Excel
+  const rowsByDniKey = new Map();
+  for (const row of safeRows) {
+    if (!rowsByDniKey.has(row.dniKey)) {
+      rowsByDniKey.set(row.dniKey, []);
+    }
+    rowsByDniKey.get(row.dniKey).push(row);
   }
-
-  if (sortedPhotos.length < safeRows.length) {
-    for (let i = sortedPhotos.length; i < safeRows.length; i++) {
+  for (const [, group] of rowsByDniKey.entries()) {
+    if (group.length > 1) {
       errors.push(
-        `Falta foto para la posición ${i + 1} (fila ${safeRows[i].rowIndex}: ${safeRows[i].nombre}).`
+        `DNI duplicado en Excel (${group[0].dni}) en las filas ${group.map((r) => r.rowIndex).join(', ')}.`
       );
     }
-  } else if (sortedPhotos.length > safeRows.length) {
-    for (let i = safeRows.length; i < sortedPhotos.length; i++) {
+  }
+
+  // 2. Detectar fotos cuyo nombre no sea un DNI válido y DNIs duplicados en la carpeta de fotos
+  const photosByDniKey = new Map();
+  for (const photo of sortedPhotos) {
+    if (!photo.dniInfo) {
       errors.push(
-        `Sobra la foto "${sortedPhotos[i].name}" (posición ${i + 1}): no hay fila correspondiente en el Excel.`
+        `La foto "${photo.name}" no tiene un número de DNI válido como nombre de archivo (ejemplo: "45678912.jpg").`
+      );
+      continue;
+    }
+    const key = photo.dniInfo.dniKey;
+    if (!photosByDniKey.has(key)) {
+      photosByDniKey.set(key, []);
+    }
+    photosByDniKey.get(key).push(photo);
+  }
+
+  for (const [, group] of photosByDniKey.entries()) {
+    if (group.length > 1) {
+      errors.push(
+        `Varias fotos tienen el mismo DNI (${group[0].dniInfo.rawDni}): ${group.map((p) => `"${p.name}"`).join(', ')}.`
+      );
+    }
+  }
+
+  // 3. Emparejar siguiendo el orden de filas del Excel
+  const pairs = [];
+  for (const row of safeRows) {
+    const matchingPhotos = photosByDniKey.get(row.dniKey) || [];
+    if (matchingPhotos.length === 0) {
+      errors.push(
+        `Falta la foto del DNI ${row.dni} para la fila ${row.rowIndex} (${row.nombre}).`
+      );
+    } else if (matchingPhotos.length === 1 && rowsByDniKey.get(row.dniKey).length === 1) {
+      const matchedPhoto = matchingPhotos[0];
+      const photoRawDni = matchedPhoto.dniInfo.rawDni;
+      // Preservar ceros iniciales si alguno de los dos (foto o Excel) los conserva (ej. "07654321")
+      const resolvedDni = photoRawDni.length > row.dni.length ? photoRawDni : row.dni;
+
+      pairs.push({
+        index: pairs.length,
+        correlative: resolvedDni,
+        dni: resolvedDni,
+        photo: matchedPhoto,
+        row: {
+          ...row,
+          dni: resolvedDni
+        }
+      });
+    }
+  }
+
+  // 4. Detectar fotos sobrantes en la carpeta que no están en el Excel
+  for (const photo of sortedPhotos) {
+    if (photo.dniInfo && !rowsByDniKey.has(photo.dniInfo.dniKey)) {
+      errors.push(
+        `Sobra la foto "${photo.name}" (DNI ${photo.dniInfo.rawDni}): no existe ninguna fila con ese DNI en el Excel.`
       );
     }
   }
@@ -319,5 +300,10 @@ export function pairPhotosAndRows(photos, rows) {
     pairs.length === safeRows.length &&
     pairs.length > 0;
 
-  return { isValid, mode: 'order', pairs, errors };
+  return {
+    isValid,
+    mode: 'dni',
+    pairs,
+    errors
+  };
 }
