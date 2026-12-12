@@ -48,6 +48,15 @@ function clamp(value, min, max) {
   return Math.min(max, Math.max(min, value));
 }
 
+function getLocalIsoDateOffset(offsetDays = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() + offsetDays);
+  const yyyy = String(d.getFullYear()).padStart(4, '0');
+  const mm = String(d.getMonth() + 1).padStart(2, '0');
+  const dd = String(d.getDate()).padStart(2, '0');
+  return `${yyyy}-${mm}-${dd}`;
+}
+
 function triggerBlobDownload(blob, filename) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
@@ -126,6 +135,25 @@ function createPlaceholderTemplateBitmap(size = DEFAULT_PREVIEW_SIZE) {
 
 function initApp() {
   const dom = {
+    startupModal: document.getElementById('startup-modal'),
+    btnOpenStartup: document.getElementById('btn-open-startup'),
+    btnStartupDismiss: document.getElementById('btn-startup-dismiss'),
+    btnStartupSkip: document.getElementById('btn-startup-skip'),
+    btnStartupContinue: document.getElementById('btn-startup-continue'),
+    startupFechaPicker: document.getElementById('startup-fecha-picker'),
+    startupFechaText: document.getElementById('startup-fecha-text'),
+    startupFechaPreviewPill: document.getElementById('startup-fecha-preview-pill'),
+    btnStartupFechaHoy: document.getElementById('btn-startup-fecha-hoy'),
+    btnStartupFechaManana: document.getElementById('btn-startup-fecha-manana'),
+    startupFechaNotice: document.getElementById('startup-fecha-notice'),
+    btnStartupPickFolder: document.getElementById('btn-startup-pick-folder'),
+    startupFolderStatus: document.getElementById('startup-folder-status'),
+    btnStartupUploadExcel: document.getElementById('btn-startup-upload-excel'),
+    btnStartupDownloadExcel: document.getElementById('btn-startup-download-excel'),
+    startupExcelStatus: document.getElementById('startup-excel-status'),
+    startupValidationBox: document.getElementById('startup-validation-box'),
+    startupTemplateHint: document.getElementById('startup-template-hint'),
+
     btnExportConfig: document.getElementById('btn-export-config'),
     btnImportConfig: document.getElementById('btn-import-config'),
     inputImportConfig: document.getElementById('input-import-config'),
@@ -609,6 +637,83 @@ function initApp() {
     dom.textMaxLinesGroup.style.opacity = isFecha ? '0.55' : '1';
 
     syncFontList();
+    syncStartupFechaControls();
+  }
+
+  function syncStartupFechaControls(activeInputEl = null) {
+    const hoyIso = getLocalIsoDateOffset(0);
+    const mananaIso = getLocalIsoDateOffset(1);
+    const hoyFormatted = formatFechaFromIso(hoyIso);
+    const mananaFormatted = formatFechaFromIso(mananaIso);
+    const currentText = formatFechaText(state.config.fechaText);
+
+    if (dom.btnStartupFechaHoy && hoyFormatted) {
+      dom.btnStartupFechaHoy.textContent = `Hoy (${hoyFormatted})`;
+    }
+    if (dom.btnStartupFechaManana && mananaFormatted) {
+      dom.btnStartupFechaManana.textContent = `Mañana (${mananaFormatted})`;
+    }
+    if (dom.startupFechaPicker && activeInputEl !== dom.startupFechaPicker) {
+      dom.startupFechaPicker.value = state.config.fechaIso || '';
+    }
+    if (dom.startupFechaText && activeInputEl !== dom.startupFechaText) {
+      dom.startupFechaText.value = state.config.fechaText || '';
+    }
+    if (dom.startupFechaPreviewPill) {
+      dom.startupFechaPreviewPill.textContent = currentText || 'SIN FECHA';
+    }
+    if (dom.startupFechaNotice) {
+      if (!currentText) {
+        dom.startupFechaNotice.textContent = 'Escribe o selecciona una fecha para las tarjetas.';
+        dom.startupFechaNotice.className = 'status-text is-error';
+      } else if (currentText === hoyFormatted) {
+        dom.startupFechaNotice.textContent = '✓ Configurada con la fecha de hoy.';
+        dom.startupFechaNotice.className = 'status-text is-success';
+      } else if (currentText === mananaFormatted) {
+        dom.startupFechaNotice.textContent = '✓ Configurada con la fecha de mañana.';
+        dom.startupFechaNotice.className = 'status-text is-info';
+      } else {
+        dom.startupFechaNotice.textContent = 'Verifica que esta fecha sea la del lote actual.';
+        dom.startupFechaNotice.className = 'status-text is-warning';
+      }
+    }
+  }
+
+  function syncStartupStatusControls() {
+    if (dom.startupFolderStatus && dom.folderStatus) {
+      dom.startupFolderStatus.textContent = dom.folderStatus.textContent;
+      dom.startupFolderStatus.className = dom.folderStatus.className;
+    }
+    if (dom.startupExcelStatus && dom.excelStatus) {
+      dom.startupExcelStatus.textContent = dom.excelStatus.textContent;
+      dom.startupExcelStatus.className = dom.excelStatus.className;
+    }
+    if (dom.startupValidationBox && dom.validationPanel) {
+      dom.startupValidationBox.className = dom.validationPanel.className;
+      dom.startupValidationBox.innerHTML = dom.validationPanel.innerHTML;
+    }
+    if (dom.startupTemplateHint) {
+      if (state.templateAsset && state.templateBitmap) {
+        dom.startupTemplateHint.textContent = `✓ Plantilla PNG lista: ${state.templateAsset.name} (${state.templateAsset.width}×${state.templateAsset.height} px)`;
+        dom.startupTemplateHint.className = 'status-text is-success';
+      } else {
+        dom.startupTemplateHint.textContent =
+          'Sin plantilla PNG cargada aún (podrás cargarla al entrar en Configuraciones).';
+        dom.startupTemplateHint.className = 'status-text';
+      }
+    }
+  }
+
+  function openStartupModal() {
+    if (!dom.startupModal) return;
+    syncStartupFechaControls();
+    syncStartupStatusControls();
+    dom.startupModal.hidden = false;
+  }
+
+  function closeStartupModal() {
+    if (!dom.startupModal) return;
+    dom.startupModal.hidden = true;
   }
 
   function syncModeControls() {
@@ -726,6 +831,7 @@ function initApp() {
 
     dom.btnGenerate.disabled = !canGenerate;
     syncNavigationControls();
+    syncStartupStatusControls();
   }
 
   function setMode(nextMode) {
@@ -899,7 +1005,7 @@ function initApp() {
     }
   });
 
-  dom.btnPickFolder.addEventListener('click', async () => {
+  async function handlePickPhotoFolder() {
     try {
       const result = await pickPhotoDirectory();
       if (!result) return;
@@ -919,11 +1025,17 @@ function initApp() {
       const msg = err?.message || 'No se pudo abrir la carpeta de fotos.';
       dom.folderStatus.textContent = msg;
       dom.folderStatus.className = 'status-text is-error';
+      syncStartupStatusControls();
       showGlobalNotice(msg, 'error');
     }
-  });
+  }
 
-  dom.btnDownloadExcel.addEventListener('click', async () => {
+  dom.btnPickFolder.addEventListener('click', handlePickPhotoFolder);
+  if (dom.btnStartupPickFolder) {
+    dom.btnStartupPickFolder.addEventListener('click', handlePickPhotoFolder);
+  }
+
+  async function handleDownloadExcelTemplate() {
     try {
       const bytes = await buildTemplateXlsx({
         headers: ['DNI', 'NOMBRE', 'ESPECIALIDAD'],
@@ -939,12 +1051,22 @@ function initApp() {
     } catch (err) {
       showGlobalNotice(err?.message || 'No se pudo generar la plantilla Excel.', 'error');
     }
-  });
+  }
 
-  dom.btnUploadExcel.addEventListener('click', () => {
+  dom.btnDownloadExcel.addEventListener('click', handleDownloadExcelTemplate);
+  if (dom.btnStartupDownloadExcel) {
+    dom.btnStartupDownloadExcel.addEventListener('click', handleDownloadExcelTemplate);
+  }
+
+  function triggerExcelUploadDialog() {
     dom.inputExcelFile.value = '';
     dom.inputExcelFile.click();
-  });
+  }
+
+  dom.btnUploadExcel.addEventListener('click', triggerExcelUploadDialog);
+  if (dom.btnStartupUploadExcel) {
+    dom.btnStartupUploadExcel.addEventListener('click', triggerExcelUploadDialog);
+  }
 
   function revalidateLoadedExcelMatrix() {
     if (!state.rawExcelMatrix) {
@@ -1164,32 +1286,100 @@ function initApp() {
     renderPreview();
   });
 
-  // --- Eventos UI: Textos, Tipografías y Fecha (R3) ---
-  dom.fechaDatePicker.addEventListener('change', () => {
-    const iso = dom.fechaDatePicker.value || '';
-    state.config.fechaIso = iso;
-    if (iso) {
-      const formatted = formatFechaFromIso(iso);
+  // --- Eventos UI: Textos, Tipografías y Fecha (R3 + Ventana Inicial) ---
+  function applyFechaIsoSelection(iso) {
+    const cleanIso = iso || '';
+    state.config.fechaIso = cleanIso;
+    if (cleanIso) {
+      const formatted = formatFechaFromIso(cleanIso);
       if (formatted) {
         state.config.fechaText = formatted;
-        dom.fechaTextInput.value = formatted;
       }
     }
+    dom.fechaDatePicker.value = state.config.fechaIso;
+    dom.fechaTextInput.value = state.config.fechaText || '';
+    syncStartupFechaControls();
     persistConfig();
     renderPreview();
-  });
+  }
 
-  dom.fechaTextInput.addEventListener('input', () => {
-    const formatted = formatFechaText(dom.fechaTextInput.value);
+  function applyFechaManualInput(rawValue, sourceEl) {
+    const formatted = formatFechaText(rawValue);
     state.config.fechaText = formatted;
     state.config.fechaIso = '';
     dom.fechaDatePicker.value = '';
+    if (sourceEl !== dom.fechaTextInput) {
+      dom.fechaTextInput.value = formatted;
+    }
+    syncStartupFechaControls(sourceEl);
     persistConfig();
     renderPreview();
+  }
+
+  dom.fechaDatePicker.addEventListener('change', () => {
+    applyFechaIsoSelection(dom.fechaDatePicker.value);
+  });
+
+  dom.fechaTextInput.addEventListener('input', () => {
+    applyFechaManualInput(dom.fechaTextInput.value, dom.fechaTextInput);
   });
 
   dom.fechaTextInput.addEventListener('blur', () => {
     dom.fechaTextInput.value = state.config.fechaText || '';
+    syncStartupFechaControls();
+  });
+
+  if (dom.startupFechaPicker) {
+    dom.startupFechaPicker.addEventListener('change', () => {
+      applyFechaIsoSelection(dom.startupFechaPicker.value);
+    });
+  }
+
+  if (dom.startupFechaText) {
+    dom.startupFechaText.addEventListener('input', () => {
+      applyFechaManualInput(dom.startupFechaText.value, dom.startupFechaText);
+    });
+    dom.startupFechaText.addEventListener('blur', () => {
+      dom.startupFechaText.value = state.config.fechaText || '';
+      syncStartupFechaControls();
+    });
+  }
+
+  if (dom.btnStartupFechaHoy) {
+    dom.btnStartupFechaHoy.addEventListener('click', () => {
+      applyFechaIsoSelection(getLocalIsoDateOffset(0));
+    });
+  }
+
+  if (dom.btnStartupFechaManana) {
+    dom.btnStartupFechaManana.addEventListener('click', () => {
+      applyFechaIsoSelection(getLocalIsoDateOffset(1));
+    });
+  }
+
+  if (dom.btnOpenStartup) {
+    dom.btnOpenStartup.addEventListener('click', openStartupModal);
+  }
+  if (dom.btnStartupContinue) {
+    dom.btnStartupContinue.addEventListener('click', closeStartupModal);
+  }
+  if (dom.btnStartupSkip) {
+    dom.btnStartupSkip.addEventListener('click', closeStartupModal);
+  }
+  if (dom.btnStartupDismiss) {
+    dom.btnStartupDismiss.addEventListener('click', closeStartupModal);
+  }
+  if (dom.startupModal) {
+    dom.startupModal.addEventListener('click', (event) => {
+      if (event.target === dom.startupModal) {
+        closeStartupModal();
+      }
+    });
+  }
+  window.addEventListener('keydown', (event) => {
+    if (event.key === 'Escape' && dom.startupModal && !dom.startupModal.hidden) {
+      closeStartupModal();
+    }
   });
 
   if (dom.nombreCaseSelect) {
@@ -1486,6 +1676,9 @@ function initApp() {
   syncModeControls();
   updateValidationAndGenerateButton();
   renderPreview();
+  if (!window.location || window.location.protocol !== 'file:') {
+    openStartupModal();
+  }
 
   (async () => {
     try {

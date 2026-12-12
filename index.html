@@ -30,6 +30,169 @@
     }
   </script>
 
+  <!-- Ventana inicial de trabajo diario: Fecha + Carpeta + Excel -->
+  <div
+    id="startup-modal"
+    class="startup-modal-backdrop"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="startup-modal-title"
+    data-testid="startup-modal"
+  >
+    <div class="startup-modal-card">
+      <div class="startup-modal-header">
+        <div>
+          <span class="startup-kicker">Inicio rápido del lote</span>
+          <h2 id="startup-modal-title" class="startup-title">Datos del día — Cumple CIP</h2>
+          <p class="startup-subtitle">
+            Confirma primero la <strong>Fecha</strong> y carga la <strong>Carpeta de Fotos</strong> y el <strong>Excel</strong>. Todo también podrás modificarlo después en el panel lateral.
+          </p>
+        </div>
+        <button
+          type="button"
+          id="btn-startup-dismiss"
+          class="startup-close-btn"
+          title="Cerrar e ir directo a configuraciones"
+          aria-label="Cerrar ventana inicial"
+          data-testid="btn-startup-dismiss"
+        >
+          ✕
+        </button>
+      </div>
+
+      <div class="startup-steps">
+        <!-- Paso 1: Fecha -->
+        <div class="startup-step startup-step-highlight">
+          <div class="startup-step-badge">1</div>
+          <div class="startup-step-body">
+            <div class="startup-step-title-row">
+              <h3 class="startup-step-title">Fecha del saludo (en todas las tarjetas)</h3>
+              <span id="startup-fecha-preview-pill" class="startup-date-pill" data-testid="startup-fecha-preview-pill">
+                10 DE DICIEMBRE
+              </span>
+            </div>
+            <div class="grid-2">
+              <div class="field-group">
+                <label for="startup-fecha-picker">Elegir en calendario</label>
+                <input type="date" id="startup-fecha-picker" data-testid="startup-fecha-picker">
+              </div>
+              <div class="field-group">
+                <label for="startup-fecha-text">Texto de fecha (MAYÚSCULAS)</label>
+                <input
+                  type="text"
+                  id="startup-fecha-text"
+                  placeholder="12 DE DICIEMBRE"
+                  data-testid="startup-fecha-text"
+                >
+              </div>
+            </div>
+            <div class="startup-quick-dates">
+              <button
+                type="button"
+                id="btn-startup-fecha-hoy"
+                class="btn btn-outline btn-sm"
+                data-testid="btn-startup-fecha-hoy"
+              >
+                Usar Hoy
+              </button>
+              <button
+                type="button"
+                id="btn-startup-fecha-manana"
+                class="btn btn-outline btn-sm"
+                data-testid="btn-startup-fecha-manana"
+              >
+                Usar Mañana
+              </button>
+              <span id="startup-fecha-notice" class="status-text" data-testid="startup-fecha-notice"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Paso 2: Carpeta de Fotos -->
+        <div class="startup-step">
+          <div class="startup-step-badge">2</div>
+          <div class="startup-step-body">
+            <h3 class="startup-step-title">Carpeta de Fotos (nombradas con DNI)</h3>
+            <div class="startup-action-row">
+              <button
+                type="button"
+                id="btn-startup-pick-folder"
+                class="btn btn-outline"
+                data-testid="btn-startup-pick-folder"
+              >
+                Seleccionar Carpeta de Fotos
+              </button>
+              <div id="startup-folder-status" class="status-text" data-testid="startup-folder-status">
+                Ninguna carpeta seleccionada.
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Paso 3: Excel -->
+        <div class="startup-step">
+          <div class="startup-step-badge">3</div>
+          <div class="startup-step-body">
+            <h3 class="startup-step-title">Registro Excel (.xlsx con DNI y Nombre)</h3>
+            <div class="startup-action-row">
+              <button
+                type="button"
+                id="btn-startup-upload-excel"
+                class="btn btn-outline"
+                data-testid="btn-startup-upload-excel"
+              >
+                Subir Excel (.xlsx)
+              </button>
+              <button
+                type="button"
+                id="btn-startup-download-excel"
+                class="btn btn-link"
+                data-testid="btn-startup-download-excel"
+              >
+                Descargar Plantilla Excel
+              </button>
+            </div>
+            <div id="startup-excel-status" class="status-text" data-testid="startup-excel-status">
+              Ningún archivo Excel cargado.
+            </div>
+          </div>
+        </div>
+      </div>
+
+      <div
+        id="startup-validation-box"
+        class="validation-panel validation-pending"
+        data-testid="startup-validation-box"
+      >
+        Selecciona la carpeta de fotos y sube el Excel para verificar el cruce por DNI.
+      </div>
+
+      <div class="startup-modal-footer">
+        <div id="startup-template-hint" class="status-text" data-testid="startup-template-hint">
+          Sin plantilla PNG recordada aún (podrás cargarla en Configuraciones).
+        </div>
+        <div class="startup-footer-actions">
+          <button
+            type="button"
+            id="btn-startup-skip"
+            class="btn btn-outline"
+            data-testid="btn-startup-skip"
+          >
+            Ir a Configuraciones
+          </button>
+          <button
+            type="button"
+            id="btn-startup-continue"
+            class="btn btn-primary"
+            data-testid="btn-startup-continue"
+          >
+            Continuar a Vista Previa ➔
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <div class="app-shell">
     <!-- Barra superior -->
     <header class="topbar">
@@ -42,6 +205,15 @@
       </div>
 
       <div class="topbar-actions">
+        <button
+          type="button"
+          id="btn-open-startup"
+          class="btn btn-secondary"
+          data-testid="btn-open-startup"
+        >
+          Inicio / Datos del Día
+        </button>
+
         <button
           type="button"
           id="btn-export-config"
